@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Banner from './Banner.jsx';
 import { drawRing, isDuplicate, normalizeName } from './draw.js';
+import { addLateParticipant } from './late.js';
 import { buildLink } from './link.js';
 import { colorAt, initialOf } from './theme.js';
 import { verifyLinks } from './verify.js';
@@ -57,6 +58,11 @@ export default function Organizer() {
   const [exError, setExError] = useState('');
   const [copied, setCopied] = useState('');
   const [report, setReport] = useState(null);
+  const [fresh, setFresh] = useState(saved.fresh || []); // enlaces nuevos o cambiados por una incorporación tardía
+  const [lateName, setLateName] = useState('');
+  const [lateAvoid, setLateAvoid] = useState('');
+  const [lateError, setLateError] = useState('');
+  const [lateNotice, setLateNotice] = useState(null);
 
   // Cualquier cambio deja obsoleta la última verificación.
   useEffect(() => {
@@ -67,12 +73,12 @@ export default function Organizer() {
     try {
       localStorage.setItem(
         KEY,
-        JSON.stringify({ eventName, budget, date, names, exclusions, links }),
+        JSON.stringify({ eventName, budget, date, names, exclusions, links, fresh }),
       );
     } catch {
       /* almacenamiento no disponible: no pasa nada */
     }
-  }, [eventName, budget, date, names, exclusions, links]);
+  }, [eventName, budget, date, names, exclusions, links, fresh]);
 
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
 
@@ -135,7 +141,37 @@ export default function Organizer() {
       })),
     );
     setError('');
+    setFresh([]);
+    setLateNotice(null);
     setStep(3);
+  }
+
+  // Suma a alguien al sorteo ya hecho: solo cambian dos enlaces (ver late.js).
+  function addLate(e) {
+    e.preventDefault();
+    const name = normalizeName(lateName);
+    if (!name) return setLateError('Escribe el nombre de la persona.');
+    if (isDuplicate(names, name)) {
+      return setLateError(`Ya hay un "${name}". Agrega una inicial o el apellido para distinguirlos.`);
+    }
+    if (names.length >= MAX_NAMES) return setLateError(`El máximo es ${MAX_NAMES} personas.`);
+    const res = addLateParticipant({
+      links,
+      names,
+      exclusions,
+      newName: name,
+      avoid: lateAvoid,
+      baseUrl,
+    });
+    if (res.error) return setLateError(res.error);
+    setNames(res.names);
+    setExclusions(res.exclusions);
+    setLinks(res.links);
+    setFresh([...new Set([...fresh, res.notify, name])]);
+    setLateNotice({ name, notify: res.notify });
+    setLateName('');
+    setLateAvoid('');
+    setLateError('');
   }
 
   function redraw() {
@@ -156,6 +192,8 @@ export default function Organizer() {
       setNames([]);
       setExclusions([]);
       setLinks([]);
+      setFresh([]);
+      setLateNotice(null);
       setStep(1);
       setError('');
       setExError('');
@@ -383,7 +421,10 @@ export default function Organizer() {
                     <span className="avatar" style={{ '--c': colorAt(i) }} aria-hidden="true">
                       {initialOf(l.name)}
                     </span>
-                    <span className="pname">{l.name}</span>
+                    <span className="pname">
+                      {l.name}
+                      {fresh.includes(l.name) && <span className="badge">Enlace nuevo: envíaselo</span>}
+                    </span>
                     <span className="actions two">
                       <a className="btn btn-wa" href={whatsappUrl(l)} target="_blank" rel="noreferrer">
                         WhatsApp
@@ -405,6 +446,50 @@ export default function Organizer() {
                 );
               })}
             </ul>
+
+            <form className="late" onSubmit={addLate}>
+              <h3>¿Se une alguien más?</h3>
+              <p className="muted">
+                Agrégalo sin volver a sortear. Solo cambia el enlace de otra persona, que tendrás que
+                reenviarle.
+              </p>
+              <input
+                value={lateName}
+                onChange={(e) => setLateName(e.target.value)}
+                placeholder="Nombre de la persona nueva"
+                aria-label="Nombre de la persona nueva"
+                autoComplete="off"
+              />
+              <label>
+                No puede regalarle a o recibir de <span className="opt">(opcional)</span>
+                <select value={lateAvoid} onChange={(e) => setLateAvoid(e.target.value)}>
+                  <option value="">Nadie</option>
+                  {names.map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn btn-quiet" type="submit">
+                Agregar sin volver a sortear
+              </button>
+              {lateError && (
+                <p className="error" role="alert">
+                  {lateError}
+                </p>
+              )}
+              {lateNotice && (
+                <div className="notice" role="status">
+                  <p>
+                    <strong>{lateNotice.name}</strong> ya está en el sorteo. Reenvía el enlace nuevo
+                    de <strong>{lateNotice.notify}</strong>: el anterior muestra un resultado viejo.
+                  </p>
+                  <p className="muted">
+                    Ahora sabes que {lateNotice.notify} le regala a {lateNotice.name}. Si prefieres
+                    no saberlo, usa "Volver a sortear".
+                  </p>
+                </div>
+              )}
+            </form>
 
             <div className="backup">
               <button

@@ -15,6 +15,7 @@ Web app para sortear el intercambio de Navidad entre 3 y 30 personas. No tiene b
 - No se guarda nada en servidores.
 - Los enlaces generados se guardan en el `localStorage` del navegador del organizador para poder recuperarlos. Contienen el resultado codificado (no cifrado), así que un organizador técnico podría decodificarlos. Está pensado para grupos de confianza.
 - Si alguien se baja, "Volver a sortear" genera enlaces nuevos; los viejos siguen mostrando el resultado anterior, así que hay que avisar al grupo.
+- Si alguien se une después, "Agregar sin volver a sortear" lo mete en el círculo entre dos personas: solo cambian dos enlaces (el suyo y el de quien ahora le regala) y el resto queda igual. El enlace viejo de esa persona sigue mostrando el resultado anterior, así que hay que reenviarle el nuevo. Además, quien organiza se entera de que esa persona le regala a la nueva.
 
 ## Desarrollo
 
