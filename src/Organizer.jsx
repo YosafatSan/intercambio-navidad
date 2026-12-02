@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
+import Banner from './Banner.jsx';
 import { drawRing, isDuplicate, normalizeName } from './draw.js';
 import { buildLink } from './link.js';
+import { colorAt, initialOf } from './theme.js';
 
 const KEY = 'intercambio-navidad:v1';
 const MAX_NAMES = 30;
+const STEPS = ['Evento', 'Personas', 'Enlaces'];
 
 function load() {
   try {
@@ -28,6 +31,15 @@ async function copyText(text) {
   }
 }
 
+function NameTag({ name, names }) {
+  return (
+    <span className="tag">
+      <span className="dot" style={{ '--c': colorAt(names.indexOf(name)) }} />
+      {name}
+    </span>
+  );
+}
+
 export default function Organizer() {
   const saved = load();
   const [step, setStep] = useState(saved.links?.length ? 3 : 1);
@@ -41,6 +53,7 @@ export default function Organizer() {
   const [exA, setExA] = useState('');
   const [exB, setExB] = useState('');
   const [error, setError] = useState('');
+  const [exError, setExError] = useState('');
   const [copied, setCopied] = useState('');
 
   useEffect(() => {
@@ -59,11 +72,11 @@ export default function Organizer() {
   function addName(e) {
     e.preventDefault();
     const name = normalizeName(draft);
-    if (!name) return setError('Escribe un nombre.');
+    if (!name) return setError('Escribe un nombre para agregarlo.');
     if (isDuplicate(names, name)) {
-      return setError(`"${name}" ya está en la lista. Agrega una inicial o apellido.`);
+      return setError(`Ya hay un "${name}". Agrega una inicial o el apellido para distinguirlos.`);
     }
-    if (names.length >= MAX_NAMES) return setError(`Máximo ${MAX_NAMES} personas.`);
+    if (names.length >= MAX_NAMES) return setError(`El máximo es ${MAX_NAMES} personas.`);
     setNames([...names, name]);
     setDraft('');
     setError('');
@@ -72,17 +85,20 @@ export default function Organizer() {
   function removeName(name) {
     setNames(names.filter((n) => n !== name));
     setExclusions(exclusions.filter(([a, b]) => a !== name && b !== name));
+    if (exA === name) setExA('');
+    if (exB === name) setExB('');
   }
 
   function addExclusion() {
-    if (!exA || !exB || exA === exB) return setError('Elige dos personas distintas.');
+    if (!exA || !exB) return setExError('Elige a las dos personas.');
     const exists = exclusions.some(
       ([a, b]) => (a === exA && b === exB) || (a === exB && b === exA),
     );
-    if (!exists) setExclusions([...exclusions, [exA, exB]]);
+    if (exists) return setExError(`${exA} y ${exB} ya están separados.`);
+    setExclusions([...exclusions, [exA, exB]]);
     setExA('');
     setExB('');
-    setError('');
+    setExError('');
   }
 
   function draw() {
@@ -91,17 +107,20 @@ export default function Organizer() {
       setError(
         names.length < 3
           ? 'Se necesitan al menos 3 personas.'
-          : 'Con estas exclusiones no hay sorteo posible. Quita alguna e intenta de nuevo.',
+          : 'Con esas separaciones no se puede sortear. Quita alguna e inténtalo de nuevo.',
       );
       return;
     }
     // Los pares solo existen aquí: se convierten en enlaces y se descartan.
+    // La lista sale en el orden en que se capturaron los nombres; el orden del
+    // sorteo (cada quien regala al siguiente) revelaría los pares.
+    const receiverOf = new Map(pairs.map((p) => [p.giver, p.receiver]));
     setLinks(
-      pairs.map((p) => ({
-        name: p.giver,
+      names.map((name) => ({
+        name,
         url: buildLink(baseUrl, {
-          n: p.giver,
-          r: p.receiver,
+          n: name,
+          r: receiverOf.get(name),
           e: eventName.trim(),
           b: budget.trim(),
           d: date,
@@ -115,7 +134,7 @@ export default function Organizer() {
   function redraw() {
     if (
       window.confirm(
-        'Se generarán enlaces nuevos. Los anteriores seguirán mostrando el resultado viejo, así que avisa al grupo. ¿Continuar?',
+        'Se crearán enlaces nuevos. Los anteriores seguirán mostrando el resultado viejo, así que avisa al grupo. ¿Sortear otra vez?',
       )
     ) {
       draw();
@@ -132,170 +151,250 @@ export default function Organizer() {
       setLinks([]);
       setStep(1);
       setError('');
+      setExError('');
     }
   }
 
   async function copy(link) {
     if (await copyText(link.url)) {
       setCopied(link.name);
-      setTimeout(() => setCopied(''), 1500);
+      setTimeout(() => setCopied(''), 1600);
     }
   }
 
+  // El mensaje no incluye el resultado: quien organiza vería a quién le toca a cada persona
+  // al revisar el borrador en WhatsApp. El nombre solo se revela al abrir el enlace.
   function whatsappUrl(link) {
     const title = eventName.trim() || 'el intercambio de Navidad';
-    const text = `Hola ${link.name}, este es tu enlace privado de ${title}. Ábrelo solo tú: ${link.url}`;
+    const when = date
+      ? new Date(`${date}T00:00:00`).toLocaleDateString('es-MX', { dateStyle: 'long' })
+      : '';
+    const details = [budget.trim() && `Presupuesto: ${budget.trim()}`, when && `Fecha: ${when}`]
+      .filter(Boolean)
+      .join('\n');
+    const text = [
+      `🎁 ¡Hola ${link.name}! Ya se hizo el sorteo de ${title}.`,
+      'Abre tu enlace para ver a quién le regalas:',
+      link.url,
+      details,
+      'Es solo para ti, no lo compartas 🤫',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   }
 
   return (
-    <main className="page">
-      <header>
-        <h1>🎁 Intercambio de Navidad</h1>
-        <ol className="steps" aria-label="Pasos">
-          {['Evento', 'Participantes', 'Enlaces'].map((label, i) => (
-            <li key={label} className={step === i + 1 ? 'on' : step > i + 1 ? 'done' : ''}>
+    <>
+      <Banner />
+      <main className="page">
+        <h1>Intercambio de Navidad</h1>
+        <ol className="steps" aria-label="Progreso">
+          {STEPS.map((label, i) => (
+            <li
+              key={label}
+              className={step > i + 1 ? 'done' : step === i + 1 ? 'on' : ''}
+              aria-current={step === i + 1 ? 'step' : undefined}
+            >
               {label}
             </li>
           ))}
         </ol>
-      </header>
 
-      {step === 1 && (
-        <section className="card">
-          <h2>Crea el evento</h2>
-          <label>
-            Nombre del evento
-            <input
-              value={eventName}
-              onChange={(e) => setEventName(e.target.value)}
-              placeholder="Navidad familia 2026"
-            />
-          </label>
-          <label>
-            Presupuesto (opcional)
-            <input
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-              placeholder="$300 MXN"
-            />
-          </label>
-          <label>
-            Fecha del intercambio (opcional)
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <button className="primary" onClick={() => setStep(2)}>
-            Siguiente
-          </button>
-        </section>
-      )}
-
-      {step === 2 && (
-        <section className="card">
-          <h2>Participantes ({names.length})</h2>
-          <form className="row" onSubmit={addName}>
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Nombre"
-              aria-label="Nombre del participante"
-              autoFocus
-            />
-            <button className="primary" type="submit">
-              Agregar
+        {step === 1 && (
+          <section className="panel">
+            <h2>¿De qué es el intercambio?</h2>
+            <label>
+              Nombre
+              <input
+                value={eventName}
+                onChange={(e) => setEventName(e.target.value)}
+                placeholder="Navidad con la familia"
+              />
+            </label>
+            <label>
+              Presupuesto por regalo <span className="opt">(opcional)</span>
+              <input
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+                placeholder="$300 MXN"
+              />
+            </label>
+            <label>
+              Día del intercambio <span className="opt">(opcional)</span>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+            <button className="btn btn-primary" onClick={() => setStep(2)}>
+              Continuar
             </button>
-          </form>
-          {error && <p className="error" role="alert">{error}</p>}
-          <ul className="list">
-            {names.map((n) => (
-              <li key={n}>
-                <span>{n}</span>
-                <button className="ghost" onClick={() => removeName(n)} aria-label={`Quitar a ${n}`}>
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
+          </section>
+        )}
 
-          {names.length >= 2 && (
-            <details>
-              <summary>Exclusiones (opcional)</summary>
-              <p className="hint">Dos personas que no pueden tocarse, por ejemplo una pareja.</p>
-              <div className="row">
-                <select value={exA} onChange={(e) => setExA(e.target.value)} aria-label="Persona A">
-                  <option value="">Persona A</option>
-                  {names.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-                <select value={exB} onChange={(e) => setExB(e.target.value)} aria-label="Persona B">
-                  <option value="">Persona B</option>
-                  {names.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-                <button onClick={addExclusion}>Agregar</button>
-              </div>
-              <ul className="list">
-                {exclusions.map(([a, b]) => (
-                  <li key={`${a}|${b}`}>
-                    <span>
-                      {a} ↔ {b}
-                    </span>
-                    <button
-                      className="ghost"
-                      onClick={() =>
-                        setExclusions(exclusions.filter(([x, y]) => !(x === a && y === b)))
-                      }
-                      aria-label={`Quitar exclusión ${a} y ${b}`}
-                    >
+        {step === 2 && (
+          <section className="panel">
+            <h2>¿Quiénes participan?</h2>
+            <form className="row" onSubmit={addName}>
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Escribe un nombre"
+                aria-label="Nombre de la persona"
+                autoComplete="off"
+              />
+              <button className="btn btn-primary" type="submit">
+                Agregar
+              </button>
+            </form>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+
+            {names.length > 0 ? (
+              <ul className="chips" aria-label="Participantes">
+                {names.map((n, i) => (
+                  <li className="chip" key={n}>
+                    <span className="dot" style={{ '--c': colorAt(i) }} />
+                    {n}
+                    <button onClick={() => removeName(n)} aria-label={`Quitar a ${n}`}>
                       ✕
                     </button>
                   </li>
                 ))}
               </ul>
-            </details>
-          )}
+            ) : (
+              <p className="muted">Aún no hay nadie. Agrega al menos 3 personas.</p>
+            )}
 
-          <div className="row spread">
-            <button onClick={() => setStep(1)}>Atrás</button>
-            <button className="primary" onClick={draw} disabled={names.length < 3}>
-              Sortear
+            <div className="sep">
+              <h3>¿Alguien no puede regalarle a otra persona?</h3>
+              {names.length < 2 ? (
+                <p className="muted">
+                  Cuando agregues a 2 personas podrás separarlas, por ejemplo a una pareja.
+                </p>
+              ) : (
+                <>
+                  <p className="muted">
+                    Elige a dos personas que no deben tocarse. Aplica en los dos sentidos: ninguna
+                    le regalará a la otra.
+                  </p>
+                  <div className="pair">
+                    <select
+                      value={exA}
+                      onChange={(e) => {
+                        setExA(e.target.value);
+                        if (e.target.value === exB) setExB('');
+                      }}
+                      aria-label="Primera persona"
+                    >
+                      <option value="">Persona</option>
+                      {names.map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                    <span className="and">y</span>
+                    <select
+                      value={exB}
+                      onChange={(e) => setExB(e.target.value)}
+                      aria-label="Segunda persona"
+                    >
+                      <option value="">Persona</option>
+                      {names
+                        .filter((n) => n !== exA)
+                        .map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                    </select>
+                  </div>
+                  <button className="btn btn-quiet" onClick={addExclusion}>
+                    Separar a estas dos personas
+                  </button>
+                  {exError && (
+                    <p className="error" role="alert">
+                      {exError}
+                    </p>
+                  )}
+                  {exclusions.length > 0 && (
+                    <ul className="rules" aria-label="Personas separadas">
+                      {exclusions.map(([a, b]) => (
+                        <li key={`${a}|${b}`}>
+                          <span className="who">
+                            <NameTag name={a} names={names} />
+                            <span>y</span>
+                            <NameTag name={b} names={names} />
+                            <span>no se regalan entre sí</span>
+                          </span>
+                          <button
+                            className="x"
+                            onClick={() =>
+                              setExclusions(exclusions.filter(([x, y]) => !(x === a && y === b)))
+                            }
+                            aria-label={`Quitar la separación de ${a} y ${b}`}
+                          >
+                            ✕
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="actions two">
+              <button className="btn btn-quiet" onClick={() => setStep(1)}>
+                Atrás
+              </button>
+              <button className="btn btn-primary" onClick={draw} disabled={names.length < 3}>
+                Sortear
+              </button>
+            </div>
+          </section>
+        )}
+
+        {step === 3 && (
+          <section className="panel">
+            <h2>Manda a cada quien su enlace</h2>
+            <p className="muted">
+              Cada enlace muestra solo el resultado de esa persona. Tú no ves los pares; evita
+              abrir los enlaces de los demás.
+            </p>
+            <ul className="people">
+              {links.map((l) => {
+                const i = names.indexOf(l.name);
+                return (
+                  <li key={l.name}>
+                    <span className="avatar" style={{ '--c': colorAt(i) }} aria-hidden="true">
+                      {initialOf(l.name)}
+                    </span>
+                    <span className="pname">{l.name}</span>
+                    <span className="actions two">
+                      <a className="btn btn-wa" href={whatsappUrl(l)} target="_blank" rel="noreferrer">
+                        WhatsApp
+                      </a>
+                      <button className="btn btn-quiet" onClick={() => copy(l)}>
+                        {copied === l.name ? '¡Copiado!' : 'Copiar'}
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="actions two">
+              <button className="btn btn-quiet" onClick={() => setStep(2)}>
+                Editar personas
+              </button>
+              <button className="btn btn-quiet" onClick={redraw}>
+                Volver a sortear
+              </button>
+            </div>
+            <button className="btn btn-text" onClick={reset}>
+              Empezar un intercambio nuevo
             </button>
-          </div>
-          {names.length < 3 && <p className="hint">Agrega al menos 3 personas.</p>}
-        </section>
-      )}
-
-      {step === 3 && (
-        <section className="card">
-          <h2>Enlaces privados</h2>
-          <p className="hint">
-            Manda a cada persona su enlace. Cada uno muestra solo su resultado; tú no ves los pares.
-            Evita abrir los enlaces de otros.
-          </p>
-          <ul className="list">
-            {links.map((l) => (
-              <li key={l.name}>
-                <span>{l.name}</span>
-                <span className="actions">
-                  <button onClick={() => copy(l)}>{copied === l.name ? '¡Copiado!' : 'Copiar'}</button>
-                  <a className="btn wa" href={whatsappUrl(l)} target="_blank" rel="noreferrer">
-                    WhatsApp
-                  </a>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="row spread">
-            <button onClick={() => setStep(2)}>Editar lista</button>
-            <button onClick={redraw}>Volver a sortear</button>
-          </div>
-          <button className="ghost danger" onClick={reset}>
-            Empezar de nuevo
-          </button>
-        </section>
-      )}
-    </main>
+          </section>
+        )}
+      </main>
+    </>
   );
 }

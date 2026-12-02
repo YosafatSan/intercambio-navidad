@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Banner from './Banner.jsx';
 
 function formatDate(iso) {
   if (!iso) return '';
@@ -13,47 +14,69 @@ export default function Result({ data }) {
 
   if (!data) {
     return (
-      <main className="page">
-        <section className="card">
-          <h2>Enlace no válido</h2>
-          <p>Este enlace está incompleto o dañado. Pide a quien organiza que te lo mande otra vez.</p>
-          <a className="btn" href={home}>
-            Crear mi propio sorteo
-          </a>
-        </section>
-      </main>
+      <>
+        <Banner />
+        <main className="page">
+          <h1>Este enlace no funciona</h1>
+          <section className="panel">
+            <p>Está incompleto o dañado. Pide a quien organiza que te lo mande otra vez.</p>
+            <a className="btn btn-primary" href={home}>
+              Crear mi propio sorteo
+            </a>
+          </section>
+        </main>
+      </>
     );
   }
 
   const date = formatDate(data.d);
 
   return (
-    <main className="page">
-      <header>
-        <h1>🎁 {data.e || 'Intercambio de Navidad'}</h1>
-      </header>
-      <section className="card center">
-        <p>Hola, <strong>{data.n}</strong></p>
+    <>
+      <Banner />
+      <main className="page">
+        <h1>
+          Hola, {data.n}
+        </h1>
+        <p className="lead">{data.e ? `Tu intercambio: ${data.e}.` : 'Ya hicieron el sorteo de tu intercambio.'}</p>
+
         {!shown ? (
-          <>
-            <p className="hint">Asegúrate de que nadie vea tu pantalla.</p>
-            <button className="primary big" onClick={() => setShown(true)}>
-              Toca para ver tu resultado
+          <section className="panel">
+            <p>Asegúrate de que nadie vea tu pantalla antes de continuar.</p>
+            <button className="btn btn-primary btn-big" onClick={() => setShown(true)}>
+              Ver a quién le regalo
             </button>
-          </>
+          </section>
         ) : (
-          <>
-            <p>Te toca regalarle a</p>
-            <p className="reveal">{data.r}</p>
-            {data.b && <p>Presupuesto: <strong>{data.b}</strong></p>}
-            {date && <p>Fecha: <strong>{date}</strong></p>}
-            <button onClick={() => setShown(false)}>Ocultar</button>
-          </>
+          <section className="reveal" aria-live="polite">
+            <p className="reveal-lead">Te toca regalarle a</p>
+            <p className="reveal-name">{data.r}</p>
+            {(data.b || date) && (
+              <dl className="facts">
+                {data.b && (
+                  <div>
+                    <dt>Presupuesto</dt>
+                    <dd>{data.b}</dd>
+                  </div>
+                )}
+                {date && (
+                  <div>
+                    <dt>Fecha</dt>
+                    <dd>{date}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            <button className="btn btn-light" onClick={() => setShown(false)}>
+              Ocultar resultado
+            </button>
+          </section>
         )}
-      </section>
-      <p className="foot">
-        <a href={home}>Crear mi propio sorteo</a>
-      </p>
-    </main>
+
+        <p className="foot">
+          <a href={home}>Organizar mi propio intercambio</a>
+        </p>
+      </main>
+    </>
   );
 }
