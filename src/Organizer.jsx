@@ -190,6 +190,11 @@ export default function Organizer() {
       .join('\n\n');
   }
 
+  // Todos los mensajes en un solo texto, para guardarlos en un chat contigo.
+  function allMessages() {
+    return links.map((l) => `*${l.name}*\n${messageFor(l)}`).join('\n\n———\n\n');
+  }
+
   function whatsappUrl(link) {
     return `https://wa.me/?text=${encodeURIComponent(messageFor(link))}`;
   }
@@ -400,6 +405,19 @@ export default function Organizer() {
                 );
               })}
             </ul>
+
+            <div className="backup">
+              <button
+                className="btn btn-quiet"
+                onClick={() => copy('all', allMessages())}
+              >
+                {copied === 'all' ? '¡Mensajes copiados!' : 'Copiar todos los mensajes'}
+              </button>
+              <p className="muted">
+                Pégalos en un chat contigo para guardarlos. Si borras los datos del navegador, los
+                enlaces se pierden. Guárdalos sin abrirlos.
+              </p>
+            </div>
 
             <div className="verify">
               <button
