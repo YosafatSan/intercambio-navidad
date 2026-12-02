@@ -107,6 +107,19 @@ input[type='date'] { color-scheme: dark; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--c); color: var(--noche); display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; }
 .pname { font-weight: 700; font-size: 1.15rem; overflow-wrap: anywhere; }
 
+.actions .wide { grid-column: 1 / -1; min-height: 36px; font-size: .9rem; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Verificación del sorteo */
+.verify { display: grid; gap: 12px; border-top: 2px dashed var(--panel-2); padding-top: 18px; }
+.report { background: var(--noche); border-radius: 16px; padding: 16px; border-left: 6px solid #5fe0b5; display: grid; gap: 10px; }
+.report.fail { border-left-color: #ff9db8; }
+.report-title { font-weight: 750; font-size: 1.1rem; }
+.report ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.report li { display: grid; grid-template-columns: 1.4rem 1fr; gap: 6px; }
+.report li.ok > span:first-child { color: #5fe0b5; font-weight: 800; }
+.report li.bad > span:first-child { color: #ff9db8; font-weight: 800; }
+
 /* Resultado */
 .reveal {
   background: var(--nochebuena); color: #fff; border-radius: 28px; padding: 28px 22px 22px;

@@ -3,6 +3,7 @@ import Banner from './Banner.jsx';
 import { drawRing, isDuplicate, normalizeName } from './draw.js';
 import { buildLink } from './link.js';
 import { colorAt, initialOf } from './theme.js';
+import { verifyLinks } from './verify.js';
 
 const KEY = 'intercambio-navidad:v1';
 const MAX_NAMES = 30;
@@ -55,6 +56,12 @@ export default function Organizer() {
   const [error, setError] = useState('');
   const [exError, setExError] = useState('');
   const [copied, setCopied] = useState('');
+  const [report, setReport] = useState(null);
+
+  // Cualquier cambio deja obsoleta la última verificación.
+  useEffect(() => {
+    setReport(null);
+  }, [names, exclusions, links]);
 
   useEffect(() => {
     try {
@@ -155,16 +162,16 @@ export default function Organizer() {
     }
   }
 
-  async function copy(link) {
-    if (await copyText(link.url)) {
-      setCopied(link.name);
+  async function copy(key, text) {
+    if (await copyText(text)) {
+      setCopied(key);
       setTimeout(() => setCopied(''), 1600);
     }
   }
 
   // El mensaje no incluye el resultado: quien organiza vería a quién le toca a cada persona
-  // al revisar el borrador en WhatsApp. El nombre solo se revela al abrir el enlace.
-  function whatsappUrl(link) {
+  // al revisar el borrador. El nombre solo se revela al abrir el enlace.
+  function messageFor(link) {
     const title = eventName.trim() || 'el intercambio de Navidad';
     const when = date
       ? new Date(`${date}T00:00:00`).toLocaleDateString('es-MX', { dateStyle: 'long' })
@@ -172,7 +179,7 @@ export default function Organizer() {
     const details = [budget.trim() && `Presupuesto: ${budget.trim()}`, when && `Fecha: ${when}`]
       .filter(Boolean)
       .join('\n');
-    const text = [
+    return [
       `🎁 ¡Hola ${link.name}! Ya se hizo el sorteo de ${title}.`,
       'Abre tu enlace para ver a quién le regalas:',
       link.url,
@@ -181,7 +188,10 @@ export default function Organizer() {
     ]
       .filter(Boolean)
       .join('\n\n');
-    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  }
+
+  function whatsappUrl(link) {
+    return `https://wa.me/?text=${encodeURIComponent(messageFor(link))}`;
   }
 
   return (
@@ -373,14 +383,51 @@ export default function Organizer() {
                       <a className="btn btn-wa" href={whatsappUrl(l)} target="_blank" rel="noreferrer">
                         WhatsApp
                       </a>
-                      <button className="btn btn-quiet" onClick={() => copy(l)}>
-                        {copied === l.name ? '¡Copiado!' : 'Copiar'}
+                      <button
+                        className="btn btn-quiet"
+                        onClick={() => copy(`${l.name}:msg`, messageFor(l))}
+                      >
+                        {copied === `${l.name}:msg` ? '¡Mensaje copiado!' : 'Copiar mensaje'}
+                      </button>
+                      <button
+                        className="btn btn-text wide"
+                        onClick={() => copy(`${l.name}:url`, l.url)}
+                      >
+                        {copied === `${l.name}:url` ? '¡Enlace copiado!' : 'Copiar solo el enlace'}
                       </button>
                     </span>
                   </li>
                 );
               })}
             </ul>
+
+            <div className="verify">
+              <button
+                className="btn btn-primary"
+                onClick={() => setReport(verifyLinks(links, names, exclusions))}
+              >
+                Verificar sorteo
+              </button>
+              {report && (
+                <div className={`report ${report.ok ? 'pass' : 'fail'}`} role="status">
+                  <p className="report-title">
+                    {report.ok ? 'Todo en orden' : 'Hay un problema con el sorteo'}
+                  </p>
+                  <ul>
+                    {report.checks.map((c) => (
+                      <li key={c.label} className={c.ok ? 'ok' : 'bad'}>
+                        <span aria-hidden="true">{c.ok ? '✓' : '✕'}</span>
+                        <span>
+                          <span className="sr">{c.ok ? 'Correcto: ' : 'Error: '}</span>
+                          {c.label}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {!report.ok && <p>Vuelve a sortear para corregirlo.</p>}
+                </div>
+              )}
+            </div>
             <div className="actions two">
               <button className="btn btn-quiet" onClick={() => setStep(2)}>
                 Editar personas
